@@ -41,7 +41,7 @@ import java.util.Set;
  *
  * <pre>
  * def token = vaultWrite path: 'github/token', key: 'token',
- *                        data: [repositories: ['repo-a', 'repo-b'], permissions: [contents: 'read']]
+ *                        data: [repositories: ['repo-a', 'repo-b'], permissions: 'contents=read']
  * </pre>
  *
  * <p>Only the path, the credentials ID and the Vault URL are logged; neither the

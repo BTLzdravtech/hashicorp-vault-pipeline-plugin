@@ -90,7 +90,7 @@ a GitHub App token limited to some repositories with the
 def token = vaultWrite path: 'github/token', key: 'token',
                        data: [org_name    : 'my-org',
                               repositories: ['repo-a', 'repo-b'],
-                              permissions : [contents: 'read']]
+                              permissions : 'contents=read']
 ```
 
 | Parameter | Required | Meaning |
@@ -100,6 +100,12 @@ def token = vaultWrite path: 'github/token', key: 'token',
 | `key` | no | Return only this field of the response data. Without it, the whole response data is returned as a map |
 | `credentialsId`, `vaultUrl` | no | As for `vault`; the global configuration is used when omitted |
 | `engineVersion` | no | `1` (default): the path is used exactly as given. `2`: write a KV v2 secret (`data/` is inserted into the path and the fields are wrapped in `data`) |
+
+Vault policies compare `allowed_parameters` values as strings only. A map
+such as `permissions: [contents: 'read']` is sent as a JSON object and never
+matches a policy value such as `"contents=read"`, so the request is denied. Send
+values that a policy restricts as strings; the GitHub secrets engine reads
+`'contents=read'` (comma-separated for more) the same way as the map.
 
 The default engine version differs from `vault` on purpose: with engine version
 2, a secrets engine endpoint such as `github/token` would become
