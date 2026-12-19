@@ -14,8 +14,6 @@ import hudson.model.TaskListener;
 import io.github.jopenlibs.vault.Vault;
 import io.github.jopenlibs.vault.VaultConfig;
 import io.github.jopenlibs.vault.VaultException;
-import io.github.jopenlibs.vault.json.Json;
-import io.github.jopenlibs.vault.json.JsonArray;
 import io.github.jopenlibs.vault.json.JsonObject;
 import io.github.jopenlibs.vault.json.JsonValue;
 import io.github.jopenlibs.vault.response.LogicalResponse;
@@ -23,15 +21,12 @@ import org.jenkinsci.plugins.workflow.steps.Step;
 import org.jenkinsci.plugins.workflow.steps.StepContext;
 import org.jenkinsci.plugins.workflow.steps.StepDescriptor;
 import org.jenkinsci.plugins.workflow.steps.StepExecution;
+import org.jenkinsci.plugins.workflow.steps.SynchronousNonBlockingStepExecution;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -102,7 +97,8 @@ public class VaultWriteStep extends Step {
         return new Execution(this, stepContext);
     }
 
-    private static final class Execution extends StepExecution {
+    /** Runs on a separate thread, so a slow Vault neither blocks the pipeline nor prevents an abort. */
+    private static final class Execution extends SynchronousNonBlockingStepExecution<Object> {
         private static final long serialVersionUID = 1L;
         private transient final VaultWriteStep step;
 
@@ -112,16 +108,7 @@ public class VaultWriteStep extends Step {
         }
 
         @Override
-        public boolean start() throws Exception {
-            try {
-                getContext().onSuccess(write());
-            } catch (VaultPluginException | IllegalArgumentException e) {
-                getContext().onFailure(e);
-            }
-            return true;
-        }
-
-        private Object write() throws Exception {
+        protected Object run() throws Exception {
             if (step.path == null || step.path.isEmpty()) {
                 throw new IllegalArgumentException("vaultWrite: path is required");
             }
@@ -151,10 +138,6 @@ public class VaultWriteStep extends Step {
 
             VaultCredential credential = CredentialsProvider.findCredentialById(
                     credentialsId, VaultCredential.class, run);
-            if (credential == null) {
-                throw new VaultPluginException(String.format(
-                        "Vault credentials \"%s\" not found", credentialsId));
-            }
 
             LogicalResponse response;
             try {
@@ -162,7 +145,11 @@ public class VaultWriteStep extends Step {
                 config.address(vaultUrl);
                 config.engineVersion(engineVersion);
                 config.build();
-                Vault vault = credential.authorizeWithVault(config, null);
+                // No credential found: as for reads, use the driver's own token lookup
+                // (the VAULT_TOKEN environment variable of the Jenkins controller).
+                Vault vault = credential == null
+                        ? Vault.create(config)
+                        : credential.authorizeWithVault(config, null);
                 response = vault.logical().write(path, toRequest(step.data));
             } catch (VaultException e) {
                 if (e.getHttpStatusCode() > 0) {
@@ -180,44 +167,19 @@ public class VaultWriteStep extends Step {
             if (status < 200 || status > 299) {
                 throw new VaultPluginException(String.format(
                         "could not write to vault: HTTP %d%s at path: %s",
-                        status, vaultErrors(response.getRestResponse().getBody()), path));
+                        status, VaultJson.vaultErrors(response.getRestResponse().getBody()), path));
             }
 
             JsonObject responseData = response.getDataObject();
             if (isEmpty(step.key)) {
-                return responseData == null ? new LinkedHashMap<String, Object>() : toJava(responseData);
+                return responseData == null ? new LinkedHashMap<String, Object>() : VaultJson.toJava(responseData);
             }
             JsonValue value = responseData == null ? null : responseData.get(step.key);
             if (value == null || value.isNull()) {
                 throw new VaultPluginException(String.format(
                         "Key '%s' not found in the response from Vault path '%s'", step.key, path));
             }
-            return value.isString() ? value.asString() : toJava(value);
-        }
-
-        @Override
-        public void stop(@NonNull Throwable throwable) throws Exception {
-        }
-    }
-
-    /** Vault's "errors" messages from an error response, e.g. " (permission denied)"; "" if none. */
-    static String vaultErrors(byte[] body) {
-        if (body == null || body.length == 0) {
-            return "";
-        }
-        try {
-            JsonValue errors = Json.parse(new String(body, StandardCharsets.UTF_8)).asObject().get("errors");
-            if (errors == null || !errors.isArray()) {
-                return "";
-            }
-            List<String> messages = new ArrayList<>();
-            for (JsonValue e : errors.asArray()) {
-                messages.add(e.isString() ? e.asString() : e.toString());
-            }
-            String joined = String.join("; ", messages);
-            return messages.isEmpty() ? "" : " (" + (joined.length() > 500 ? joined.substring(0, 500) + "..." : joined) + ")";
-        } catch (RuntimeException e) {  // not JSON
-            return "";
+            return value.isString() ? value.asString() : VaultJson.toJava(value);
         }
     }
 
@@ -234,80 +196,10 @@ public class VaultWriteStep extends Step {
         Map<String, Object> out = new LinkedHashMap<>();
         if (data != null) {
             for (Map.Entry<?, ?> e : ((Map<?, ?>) data).entrySet()) {
-                out.put(String.valueOf(e.getKey()), toJson(e.getValue()));
+                out.put(String.valueOf(e.getKey()), VaultJson.toJson(e.getValue()));
             }
         }
         return out;
-    }
-
-    static JsonValue toJson(Object value) {
-        if (value == null) {
-            return Json.NULL;
-        }
-        if (value instanceof JsonValue) {
-            return (JsonValue) value;
-        }
-        if (value instanceof Boolean) {
-            return Json.value((Boolean) value);
-        }
-        if (value instanceof Integer || value instanceof Long || value instanceof Short
-                || value instanceof Byte) {
-            return Json.value(((Number) value).longValue());
-        }
-        if (value instanceof Number) {
-            return Json.value(((Number) value).doubleValue());
-        }
-        if (value instanceof Map) {
-            JsonObject object = Json.object();
-            for (Map.Entry<?, ?> e : ((Map<?, ?>) value).entrySet()) {
-                object.add(String.valueOf(e.getKey()), toJson(e.getValue()));
-            }
-            return object;
-        }
-        if (value instanceof Collection || value instanceof Object[]) {
-            JsonArray array = new JsonArray();
-            Iterable<?> items = value instanceof Collection
-                    ? (Collection<?>) value : java.util.Arrays.asList((Object[]) value);
-            for (Object item : items) {
-                array.add(toJson(item));
-            }
-            return array;
-        }
-        // Strings and GStrings (CharSequence) and anything else: as text.
-        return Json.value(value.toString());
-    }
-
-    /** JSON from Vault to plain, serializable Java values for the pipeline. */
-    static Object toJava(JsonValue value) {
-        if (value.isObject()) {
-            Map<String, Object> map = new LinkedHashMap<>();
-            for (JsonObject.Member m : value.asObject()) {
-                map.put(m.getName(), toJava(m.getValue()));
-            }
-            return map;
-        }
-        if (value.isArray()) {
-            List<Object> list = new ArrayList<>();
-            for (JsonValue item : value.asArray()) {
-                list.add(toJava(item));
-            }
-            return list;
-        }
-        if (value.isString()) {
-            return value.asString();
-        }
-        if (value.isBoolean()) {
-            return value.asBoolean();
-        }
-        if (value.isNumber()) {
-            String text = value.toString();
-            try {
-                return Long.parseLong(text);
-            } catch (NumberFormatException e) {
-                return Double.parseDouble(text);
-            }
-        }
-        return null;
     }
 
     @Extension

@@ -79,6 +79,29 @@ pipeline {
 }
 ```
 
+If no Jenkins credential matches `credentialsId` (or the global one), the
+steps fall back to the `VAULT_TOKEN` environment variable of the Jenkins
+controller, and send it to the step's `vaultUrl`.
+
+##### Reading a whole path
+
+Without `key`, `vault` returns all fields of the path as a map instead of one
+value. The other parameters and their defaults are the same:
+
+```
+def db = vault path: 'secret/myapp/db', engineVersion: '2'
+withEnv(["DB_USER=${db.username}", "DB_PASS=${db.password}"]) {
+    sh 'connect --user "$DB_USER" --password "$DB_PASS"'
+}
+```
+
+Values keep their JSON types (strings, numbers, booleans, lists, maps). For
+KV v2 the secret's fields are returned without its metadata. The step fails if
+the path does not exist or holds no data (for example a deleted KV v2 version).
+The values are not logged, but they are not masked either: do not print them.
+A map is meant for scripted use; in `environment {}` use `key`, which returns
+a string.
+
 ##### Writing to a path: `vaultWrite`
 
 `vaultWrite` sends a write (POST) to a Vault path and returns the response

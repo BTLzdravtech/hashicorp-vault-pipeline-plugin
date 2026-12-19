@@ -209,11 +209,14 @@ class VaultWriteStepTest {
     }
 
     @Test
-    void failsWhenCredentialsUnknown() throws Exception {
-        WorkflowRun run = runFailing("no-creds",
-                "vaultWrite(path: 'github/token', data: [a: 'b'], credentialsId: 'missing')");
+    void writesWithoutJenkinsCredentialWhenCredentialsUnknown() throws Exception {
+        stubWrite("/v1/github/token", "{\"data\":{\"token\":\"t\"}}");
 
-        jenkins.assertLogContains("Vault credentials \"missing\" not found", run);
+        runPipeline("no-creds", "vaultWrite(path: 'github/token', data: [a: 'b'], credentialsId: 'missing')");
+
+        // The driver's own token lookup (VAULT_TOKEN) is used instead of a Jenkins credential.
+        vault.verify(1, postRequestedFor(urlEqualTo("/v1/github/token")));
+        vault.verify(0, postRequestedFor(anyUrl()).withHeader("X-Vault-Token", equalTo(VAULT_TOKEN)));
     }
 
     // ---------- logging ----------
