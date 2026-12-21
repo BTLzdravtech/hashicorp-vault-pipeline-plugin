@@ -102,6 +102,49 @@ The values are not logged, but they are not masked either: do not print them.
 A map is meant for scripted use; in `environment {}` use `key`, which returns
 a string.
 
+##### Writing a secret to a file: `vaultFile`
+
+`vaultFile` reads a Vault path and writes the secret straight to a file, for
+tools that take a credentials file. The secret never becomes a Groovy value
+(which Jenkins would keep in the build's saved pipeline state), a step
+argument, or a log line. It needs a workspace, so use it inside `node`.
+
+```
+// Google: one field, base64-decoded
+vaultFile path: 'gcp/static-account/deploy/key', key: 'private_key_data',
+          decode: 'base64', file: 'gcp-key.json'
+
+// AWS: several fields of one read, rendered into a file
+vaultFile path: 'aws/sts/deploy', file: 'aws-credentials', template: '''
+[default]
+aws_access_key_id = {{access_key}}
+aws_secret_access_key = {{secret_key}}
+aws_session_token = {{session_token|security_token}}
+'''
+```
+
+| Parameter | Required | Meaning |
+|---|---|---|
+| `path` | yes | Vault path |
+| `file` | yes | File to write, relative to the workspace or absolute. Missing folders are created |
+| `key` | no | Write only this field: a string as is, anything else as JSON |
+| `template` | no | Write this text with `{{name}}` replaced by the field `name`; `{{a\|b}}` takes the first of `a` and `b` that exists |
+| `decode` | no | `base64`: decode the value of `key` before writing it |
+| `mode` | no | Octal file permissions, default `600` (POSIX agents only) |
+| `credentialsId`, `vaultUrl` | no | As for `vault` |
+| `engineVersion` | no | `1` (default): the path is used as given, as for secrets engines. `2`: read a KV v2 secret |
+
+Without `key` and `template`, the whole read is written as JSON. `key` and
+`template` cannot be combined, and `decode` needs `key`. A missing field fails
+the step, naming the field but never a value. Templates are plain text
+substitution, not Groovy.
+
+The file is written to a new temporary file with owner-only permissions, given
+its final `mode`, and moved over the target, so an existing file's permissions
+or a symlink at the target are never reused. On Windows the file gets the
+folder's permissions. The step returns nothing and does not delete the file:
+remove it when you no longer need it.
+
 ##### Writing to a path: `vaultWrite`
 
 `vaultWrite` sends a write (POST) to a Vault path and returns the response

@@ -1,18 +1,11 @@
 package io.jenkins.plugins.vault;
 
-import com.cloudbees.plugins.credentials.CredentialsProvider;
-import com.datapipe.jenkins.vault.VaultAccessor;
-import com.datapipe.jenkins.vault.configuration.GlobalVaultConfiguration;
-import com.datapipe.jenkins.vault.configuration.VaultConfiguration;
-import com.datapipe.jenkins.vault.credentials.VaultCredential;
 import com.datapipe.jenkins.vault.exception.VaultPluginException;
 import hudson.EnvVars;
 import hudson.Extension;
 import hudson.Util;
 import hudson.model.Run;
 import hudson.model.TaskListener;
-import io.github.jopenlibs.vault.VaultConfig;
-import io.github.jopenlibs.vault.json.JsonObject;
 import io.github.jopenlibs.vault.response.LogicalResponse;
 import org.jenkinsci.plugins.workflow.steps.Step;
 import org.jenkinsci.plugins.workflow.steps.StepContext;
@@ -104,15 +97,11 @@ public class VaultReadStep extends Step {
             // withEnv additions are in the context's EnvVars, not in run.getEnvironment().
             EnvVars environment = getContext().get(EnvVars.class);
             String path = Util.replaceMacro(step.path, environment);
-            LogicalResponse response = read(path, environment);
+            LogicalResponse response = VaultReads.read(getContext(), environment, path,
+                    step.credentialsId, step.vaultUrl, step.engineVersion, null);
 
             if (isEmpty(step.key)) {
-                JsonObject data = response.getDataObject();
-                if (data == null) {
-                    // e.g. a deleted KV v2 version: Vault answers 200 with "data": null.
-                    throw new VaultPluginException(String.format("No data at Vault path '%s'", path));
-                }
-                return VaultJson.toJava(data);
+                return VaultJson.toJava(VaultReads.data(response, path));
             }
             String key = Util.replaceMacro(step.key, environment);
             String value = response.getData().get(key);
@@ -121,50 +110,10 @@ public class VaultReadStep extends Step {
             }
             return value;
         }
-
-        /** Reads {@code path}; empty step settings fall back to the global Vault configuration. */
-        private LogicalResponse read(String path, EnvVars environment) throws Exception {
-            Run<?, ?> run = getContext().get(Run.class);
-            TaskListener listener = getContext().get(TaskListener.class);
-            VaultConfiguration configuration = GlobalVaultConfiguration.get().getConfiguration();
-
-            String credentialsId = isEmpty(step.credentialsId)
-                    ? configuration.getVaultCredentialId()
-                    : Util.replaceMacro(step.credentialsId, environment);
-            String vaultUrl = isEmpty(step.vaultUrl)
-                    ? configuration.getVaultUrl()
-                    : Util.replaceMacro(step.vaultUrl, environment);
-            int engineVersion = isEmpty(step.engineVersion)
-                    // never null: the Vault plugin sets 2 when the global configuration has none
-                    ? configuration.getEngineVersion()
-                    : Integer.parseInt(Util.replaceMacro(step.engineVersion, environment));
-
-            listener.getLogger().println(String.format(
-                    "using vault credentials \"%s\" and url \"%s\"", credentialsId, vaultUrl));
-
-            // No credential found: VaultAccessor.init() then uses the driver's own token
-            // lookup (the VAULT_TOKEN environment variable of the Jenkins controller).
-            VaultCredential credential = CredentialsProvider.findCredentialById(
-                    credentialsId, VaultCredential.class, run);
-
-            VaultConfig config = configuration.getVaultConfig();
-            config.address(vaultUrl);
-            VaultAccessor accessor = new VaultAccessor(config, credential);
-            accessor.init();
-            LogicalResponse response = accessor.read(path, engineVersion);
-            // The driver throws on 5xx, but returns a 4xx (e.g. 403 permission denied,
-            // 404 not found) as if it worked, with no data.
-            int status = response.getRestResponse().getStatus();
-            if (status < 200 || status > 299) {
-                throw new VaultPluginException(String.format("could not read from vault: HTTP %d%s at path: %s",
-                        status, VaultJson.vaultErrors(response.getRestResponse().getBody()), path));
-            }
-            return response;
-        }
     }
 
     private static boolean isEmpty(String s) {
-        return s == null || s.isEmpty();
+        return VaultReads.isEmpty(s);
     }
 
     @Extension
