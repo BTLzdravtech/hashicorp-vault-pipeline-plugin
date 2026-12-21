@@ -228,7 +228,6 @@ class VaultFileStepTest {
                 "vaultFile(path: 'aws/sts/deploy', key: 'secret_key', file: '" + file + "')"));
 
         assertEquals("sk-SECRET", read(file));
-        jenkins.assertLogContains("vaultFile: wrote Vault path \"aws/sts/deploy\" to \"" + file + "\"", run);
     }
 
     @Test

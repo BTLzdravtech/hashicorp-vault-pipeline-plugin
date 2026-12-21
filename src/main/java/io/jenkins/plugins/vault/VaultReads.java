@@ -9,7 +9,6 @@ import com.datapipe.jenkins.vault.exception.VaultPluginException;
 import hudson.EnvVars;
 import hudson.Util;
 import hudson.model.Run;
-import hudson.model.TaskListener;
 import io.github.jopenlibs.vault.VaultConfig;
 import io.github.jopenlibs.vault.json.JsonObject;
 import io.github.jopenlibs.vault.response.LogicalResponse;
@@ -28,7 +27,6 @@ final class VaultReads {
     static LogicalResponse read(StepContext context, EnvVars environment, String path, String credentialsId,
                                 String vaultUrl, String engineVersion) throws Exception {
         Run<?, ?> run = context.get(Run.class);
-        TaskListener listener = context.get(TaskListener.class);
         VaultConfiguration configuration = GlobalVaultConfiguration.get().getConfiguration();
 
         String resolvedCredentialsId = isEmpty(credentialsId)
@@ -41,9 +39,6 @@ final class VaultReads {
                 // never null: the Vault plugin sets 2 when the global configuration has none
                 ? configuration.getEngineVersion()
                 : Integer.parseInt(Util.replaceMacro(engineVersion, environment));
-
-        listener.getLogger().println(String.format(
-                "using vault credentials \"%s\" and url \"%s\"", resolvedCredentialsId, resolvedUrl));
 
         // No credential found: VaultAccessor.init() then uses the driver's own token
         // lookup (the VAULT_TOKEN environment variable of the Jenkins controller).

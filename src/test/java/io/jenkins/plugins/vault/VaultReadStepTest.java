@@ -139,20 +139,6 @@ class VaultReadStepTest {
     }
 
     @Test
-    void logLineEndsWithNewline() throws Exception {
-        stubKv1("secret/myapp", "password", "s3cr3t");
-
-        WorkflowRun run = runPipeline("test-log-newline",
-                vaultStep("secret/myapp", "password", "1") + "\necho 'NEXT-LINE'");
-
-        String expected = String.format(
-                "using vault credentials \"%s\" and url \"http://localhost:%d\"",
-                CREDENTIALS_ID, vault.getPort());
-        assertTrue(run.getLog().lines().anyMatch(expected::equals),
-                "log line should stand alone: " + run.getLog());
-    }
-
-    @Test
     void defaultsToKv2WhenGlobalEngineVersionUnset() throws Exception {
         stubKv2("secret/myapp", "password", "s3cr3t");
 
@@ -284,6 +270,15 @@ class VaultReadStepTest {
     }
 
     @Test
+    void doesNotLogTheCredentialsOrUrl() throws Exception {
+        stubKv1("secret/myapp", "password", "s3cr3t");
+
+        WorkflowRun run = runPipeline("no-log-settings", vaultStep("secret/myapp", "password", "1"));
+        jenkins.assertLogNotContains(CREDENTIALS_ID, run);
+        jenkins.assertLogNotContains("localhost:" + vault.getPort(), run);
+    }
+
+    @Test
     void doesNotLogTheValues() throws Exception {
         vault.stubFor(get(urlEqualTo("/v1/secret/myapp"))
                 .willReturn(okJson("{\"data\":{\"password\":\"s3cr3t-value\"}}")));
@@ -299,7 +294,9 @@ class VaultReadStepTest {
         WorkflowJob job = jenkins.createProject(WorkflowJob.class, "slow");
         job.setDefinition(new CpsFlowDefinition(wholePath("secret/slow", "1"), true));
         WorkflowRun run = job.scheduleBuild2(0).waitForStart();
-        jenkins.waitForMessage("using vault credentials", run);
+        while (vault.getAllServeEvents().isEmpty()) { // the request is waiting in Vault
+            Thread.sleep(100);
+        }
 
         long start = System.nanoTime();
         run.doStop();

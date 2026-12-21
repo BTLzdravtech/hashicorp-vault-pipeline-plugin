@@ -235,13 +235,14 @@ class VaultWriteStepTest {
     // ---------- logging ----------
 
     @Test
-    void logsPathButNeitherDataNorResponse() throws Exception {
+    void logsNeitherSettingsNorDataNorResponse() throws Exception {
         stubWrite("/v1/github/token", "{\"data\":{\"token\":\"response-secret\"}}");
 
         WorkflowRun run = runPipeline("log",
                 "currentBuild.description = " + writeStep("github/token", "token", "[payload: 'request-secret']"));
 
-        jenkins.assertLogContains("vaultWrite to \"github/token\"", run);
+        jenkins.assertLogNotContains("vaultWrite to", run);
+        jenkins.assertLogNotContains("vault credentials", run);
         jenkins.assertLogNotContains("request-secret", run);
         jenkins.assertLogNotContains("response-secret", run);
     }

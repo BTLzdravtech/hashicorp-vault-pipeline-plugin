@@ -155,8 +155,6 @@ public class VaultFileStep extends Step {
             byte[] content = content(step, data, path, environment);
 
             target.act(new WriteFile(content, fileMode));
-            getContext().get(TaskListener.class).getLogger().println(String.format(
-                    "vaultFile: wrote Vault path \"%s\" to \"%s\"", path, target.getRemote()));
             return null;
         }
     }

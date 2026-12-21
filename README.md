@@ -185,9 +185,9 @@ All steps default to the global engine version. If it is 2, pass
 `engineVersion: '1'` for secrets engine paths: with engine version 2, an
 endpoint such as `github/token` would become `github/data/token`.
 
-Only the path, the credentials ID and the Vault URL are logged, never the data
-or the response. The returned value is not masked: do not print it, and pass it
-on only in masked form (for example `httpRequest` with
+The steps log nothing: not the settings, the data or the response. The
+returned value is not masked: do not print it, and pass it on only in masked
+form (for example `httpRequest` with
 `customHeaders: [[name: '...', value: token, maskValue: true]]`) or through
 the Mask Passwords plugin (below).
 

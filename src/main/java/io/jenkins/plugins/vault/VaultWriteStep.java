@@ -118,7 +118,6 @@ public class VaultWriteStep extends Step {
             // withEnv additions are in the context's EnvVars, not in run.getEnvironment().
             EnvVars environment = getContext().get(EnvVars.class);
             Run<?, ?> run = getContext().get(Run.class);
-            TaskListener listener = getContext().get(TaskListener.class);
             VaultConfiguration configuration = GlobalVaultConfiguration.get().getConfiguration();
 
             String path = Util.replaceMacro(step.path, environment);
@@ -132,10 +131,6 @@ public class VaultWriteStep extends Step {
                     // as for vault: the global setting (the Vault plugin sets 2 if it has none)
                     ? configuration.getEngineVersion()
                     : Integer.parseInt(Util.replaceMacro(step.engineVersion, environment));
-
-            listener.getLogger().println(String.format(
-                    "vaultWrite to \"%s\" using vault credentials \"%s\" and url \"%s\"",
-                    path, credentialsId, vaultUrl));
 
             VaultCredential credential = CredentialsProvider.findCredentialById(
                     credentialsId, VaultCredential.class, run);
