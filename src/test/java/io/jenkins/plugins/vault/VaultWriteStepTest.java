@@ -45,6 +45,7 @@ class VaultWriteStepTest {
         config = new VaultConfiguration();
         config.setVaultUrl("http://localhost:" + vault.getPort());
         config.setVaultCredentialId(CREDENTIALS_ID);
+        config.setEngineVersion(1);
         GlobalVaultConfiguration.get().setConfiguration(config);
         SystemCredentialsProvider.getInstance().getCredentials().add(new VaultTokenCredential(
                 CredentialsScope.GLOBAL, CREDENTIALS_ID, "Test Token", Secret.fromString(VAULT_TOKEN)));
@@ -123,12 +124,24 @@ class VaultWriteStepTest {
     // ---------- paths and engine versions ----------
 
     @Test
-    void usesPathVerbatimEvenWhenGlobalEngineVersionIs2() throws Exception {
+    void followsGlobalEngineVersion() throws Exception {
+        config.setEngineVersion(2);
+        stubWrite("/v1/secret/data/app", "{\"data\":{\"version\":7}}");
+
+        WorkflowRun run = runPipeline("global-kv2",
+                "currentBuild.description = \"v=\" + vaultWrite(path: 'secret/app', key: 'version', data: [password: 'p'])");
+
+        assertEquals("v=7", run.getDescription());
+        vault.verify(postRequestedFor(urlEqualTo("/v1/secret/data/app")));
+    }
+
+    @Test
+    void engineVersion1UsesPathVerbatimWhenGlobalIs2() throws Exception {
         config.setEngineVersion(2);
         stubWrite("/v1/github/token", "{\"data\":{\"token\":\"t\"}}");
 
-        WorkflowRun run = runPipeline("verbatim",
-                "currentBuild.description = " + writeStep("github/token", "token", "[a: 'b']"));
+        WorkflowRun run = runPipeline("verbatim", "currentBuild.description = vaultWrite(path: 'github/token',"
+                + " key: 'token', engineVersion: '1', data: [a: 'b'])");
 
         assertEquals("t", run.getDescription());
     }

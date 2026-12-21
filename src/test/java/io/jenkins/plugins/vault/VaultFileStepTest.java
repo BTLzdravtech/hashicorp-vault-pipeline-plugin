@@ -53,7 +53,8 @@ class VaultFileStepTest {
         VaultConfiguration config = new VaultConfiguration();
         config.setVaultUrl("http://localhost:" + vault.getPort());
         config.setVaultCredentialId(CREDENTIALS_ID);
-        GlobalVaultConfiguration.get().setConfiguration(config);  // sets engine version 2
+        config.setEngineVersion(1);
+        GlobalVaultConfiguration.get().setConfiguration(config);
         SystemCredentialsProvider.getInstance().getCredentials().add(new VaultTokenCredential(
                 CredentialsScope.GLOBAL, CREDENTIALS_ID, "Test Token", Secret.fromString(VAULT_TOKEN)));
     }
@@ -103,6 +104,19 @@ class VaultFileStepTest {
 
         assertEquals("[default]\naws_access_key_id = AKIA-SECRET\naws_secret_access_key = sk-SECRET\n"
                 + "aws_session_token = tok-SECRET\nttl = 3600\n", read(file));
+    }
+
+    @Test
+    void optionalTemplateLineIsLeftOutForIamUserWithoutToken() throws Exception {
+        stub("/v1/aws/creds/iam-user", "{\"data\":{\"access_key\":\"AKIA-SECRET\",\"secret_key\":\"sk-SECRET\"}}");
+
+        Path file = runAndGetFile("template-optional", "vaultFile(path: 'aws/creds/iam-user', file: 'creds', template: '''"
+                + "[default]\n"
+                + "aws_access_key_id = {{access_key}}\n"
+                + "aws_secret_access_key = {{secret_key}}\n"
+                + "aws_session_token = {{?session_token|security_token}}\n''')", "creds");
+
+        assertEquals("[default]\naws_access_key_id = AKIA-SECRET\naws_secret_access_key = sk-SECRET\n", read(file));
     }
 
     @Test
@@ -285,13 +299,23 @@ class VaultFileStepTest {
     }
 
     @Test
-    void readsPathAsGivenByDefaultThoughGlobalEngineVersionIs2() throws Exception {
+    void followsGlobalEngineVersion() throws Exception {
+        GlobalVaultConfiguration.get().getConfiguration().setEngineVersion(2);
+        stub("/v1/secret/data/app", "{\"data\":{\"data\":{\"password\":\"p-SECRET\"},\"metadata\":{}}}");
+
+        Path file = runAndGetFile("engine-global", "vaultFile(path: 'secret/app', key: 'password', file: 'pw')", "pw");
+
+        assertEquals("p-SECRET", read(file));
+    }
+
+    @Test
+    void engineVersion1ReadsPathAsGivenWhenGlobalIs2() throws Exception {
+        GlobalVaultConfiguration.get().getConfiguration().setEngineVersion(2);
         stub("/v1/aws/sts/deploy", AWS);
 
-        runAndGetFile("engine-default", "vaultFile(path: 'aws/sts/deploy', key: 'secret_key', file: 'out')", "out");
+        runAndGetFile("engine-1", "vaultFile(path: 'aws/sts/deploy', key: 'secret_key', engineVersion: '1', file: 'out')", "out");
 
         vault.verify(getRequestedFor(urlEqualTo("/v1/aws/sts/deploy")));
-        vault.verify(0, getRequestedFor(urlPathMatching(".*/data/.*")));
     }
 
     // ---------- helpers ----------

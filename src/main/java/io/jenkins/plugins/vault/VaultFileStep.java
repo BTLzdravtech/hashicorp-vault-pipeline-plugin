@@ -58,8 +58,8 @@ import java.util.regex.Pattern;
  * file's permissions or a symlink at the target are never reused. Deleting the
  * file is up to the pipeline.
  *
- * <p>Unlike {@code vault}, the engine version defaults to 1 (the path as given),
- * since secrets engines are the main use; pass 2 to read a KV v2 secret.
+ * <p>As for {@code vault}, the engine version defaults to the global setting:
+ * 1 uses the path as given (secrets engines), 2 reads a KV v2 secret.
  */
 public class VaultFileStep extends Step {
     private static final Pattern MODE = Pattern.compile("0?[0-7]{3}");
@@ -151,7 +151,7 @@ public class VaultFileStep extends Step {
             FilePath target = getContext().get(FilePath.class).child(Util.replaceMacro(step.file, environment));
 
             JsonObject data = VaultReads.data(VaultReads.read(getContext(), environment, path,
-                    step.credentialsId, step.vaultUrl, step.engineVersion, 1), path);
+                    step.credentialsId, step.vaultUrl, step.engineVersion), path);
             byte[] content = content(step, data, path, environment);
 
             target.act(new WriteFile(content, fileMode));

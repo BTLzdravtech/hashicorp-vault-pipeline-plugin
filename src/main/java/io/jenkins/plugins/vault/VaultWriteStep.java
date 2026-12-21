@@ -43,8 +43,8 @@ import java.util.Set;
  * data sent nor the response. The returned value is not masked in the console
  * log, so the pipeline must not print it.
  *
- * <p>Unlike {@code vault}, the engine version defaults to 1, which uses the path
- * exactly as given. Engine version 2 is for writing KV v2 secrets: the driver
+ * <p>As for {@code vault}, the engine version defaults to the global setting.
+ * Engine version 1 uses the path exactly as given; 2 is for writing KV v2 secrets: the driver
  * then inserts {@code data/} into the path and wraps the data, which would turn
  * a secrets engine endpoint such as {@code github/token} into a wrong path.
  */
@@ -129,7 +129,8 @@ public class VaultWriteStep extends Step {
                     ? configuration.getVaultUrl()
                     : Util.replaceMacro(step.vaultUrl, environment);
             int engineVersion = isEmpty(step.engineVersion)
-                    ? 1
+                    // as for vault: the global setting (the Vault plugin sets 2 if it has none)
+                    ? configuration.getEngineVersion()
                     : Integer.parseInt(Util.replaceMacro(step.engineVersion, environment));
 
             listener.getLogger().println(String.format(

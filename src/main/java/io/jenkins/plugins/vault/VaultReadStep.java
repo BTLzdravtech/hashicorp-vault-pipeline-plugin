@@ -98,7 +98,7 @@ public class VaultReadStep extends Step {
             EnvVars environment = getContext().get(EnvVars.class);
             String path = Util.replaceMacro(step.path, environment);
             LogicalResponse response = VaultReads.read(getContext(), environment, path,
-                    step.credentialsId, step.vaultUrl, step.engineVersion, null);
+                    step.credentialsId, step.vaultUrl, step.engineVersion);
 
             if (isEmpty(step.key)) {
                 return VaultJson.toJava(VaultReads.data(response, path));

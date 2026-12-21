@@ -24,13 +24,9 @@ final class VaultReads {
     /**
      * Reads {@code path} (macros already expanded). Empty step settings fall back to the
      * global Vault configuration; macros in them are expanded from {@code environment}.
-     *
-     * @param defaultEngineVersion the engine version when the step gives none; null for
-     *                             the global configuration's
      */
     static LogicalResponse read(StepContext context, EnvVars environment, String path, String credentialsId,
-                                String vaultUrl, String engineVersion, Integer defaultEngineVersion)
-            throws Exception {
+                                String vaultUrl, String engineVersion) throws Exception {
         Run<?, ?> run = context.get(Run.class);
         TaskListener listener = context.get(TaskListener.class);
         VaultConfiguration configuration = GlobalVaultConfiguration.get().getConfiguration();
@@ -41,15 +37,10 @@ final class VaultReads {
         String resolvedUrl = isEmpty(vaultUrl)
                 ? configuration.getVaultUrl()
                 : Util.replaceMacro(vaultUrl, environment);
-        int resolvedEngineVersion;
-        if (!isEmpty(engineVersion)) {
-            resolvedEngineVersion = Integer.parseInt(Util.replaceMacro(engineVersion, environment));
-        } else if (defaultEngineVersion != null) {
-            resolvedEngineVersion = defaultEngineVersion;
-        } else {
-            // never null: the Vault plugin sets 2 when the global configuration has none
-            resolvedEngineVersion = configuration.getEngineVersion();
-        }
+        int resolvedEngineVersion = isEmpty(engineVersion)
+                // never null: the Vault plugin sets 2 when the global configuration has none
+                ? configuration.getEngineVersion()
+                : Integer.parseInt(Util.replaceMacro(engineVersion, environment));
 
         listener.getLogger().println(String.format(
                 "using vault credentials \"%s\" and url \"%s\"", resolvedCredentialsId, resolvedUrl));

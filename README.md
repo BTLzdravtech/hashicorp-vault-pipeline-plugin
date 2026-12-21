@@ -128,16 +128,18 @@ aws_session_token = {{session_token|security_token}}
 | `path` | yes | Vault path |
 | `file` | yes | File to write, relative to the workspace or absolute. Missing folders are created |
 | `key` | no | Write only this field: a string as is, anything else as JSON |
-| `template` | no | Write this text with `{{name}}` replaced by the field `name`; `{{a\|b}}` takes the first of `a` and `b` that exists |
+| `template` | no | Write this text with `{{name}}` replaced by the field `name`; `{{a\|b}}` takes the first of `a` and `b` that exists; with `{{?name}}` the field is optional, and the line is left out if it is missing |
 | `decode` | no | `base64`: decode the value of `key` before writing it |
 | `mode` | no | Octal file permissions, default `600` (POSIX agents only) |
 | `credentialsId`, `vaultUrl` | no | As for `vault` |
-| `engineVersion` | no | `1` (default): the path is used as given, as for secrets engines. `2`: read a KV v2 secret |
+| `engineVersion` | no | Default: the global setting, as for `vault`. `1`: the path is used as given, as for secrets engines. `2`: read a KV v2 secret |
 
 Without `key` and `template`, the whole read is written as JSON. `key` and
 `template` cannot be combined, and `decode` needs `key`. A missing field fails
-the step, naming the field but never a value. Templates are plain text
-substitution, not Groovy.
+the step, naming the field but never a value, unless it is optional
+(`{{?name}}`, also `{{?a|b}}`): then the whole line it is on is left out, for
+example `aws_session_token = {{?session_token|security_token}}` for an IAM user,
+which has no session token. Templates are plain text substitution, not Groovy.
 
 The file is written to a new temporary file with owner-only permissions, given
 its final `mode`, and moved over the target, so an existing file's permissions
@@ -165,7 +167,7 @@ def token = vaultWrite path: 'github/token', key: 'token',
 | `data` | no | Map of the fields to send. Values may be strings, numbers, booleans, lists and maps; they are sent as JSON |
 | `key` | no | Return only this field of the response data. Without it, the whole response data is returned as a map |
 | `credentialsId`, `vaultUrl` | no | As for `vault`; the global configuration is used when omitted |
-| `engineVersion` | no | `1` (default): the path is used exactly as given. `2`: write a KV v2 secret (`data/` is inserted into the path and the fields are wrapped in `data`) |
+| `engineVersion` | no | Default: the global setting, as for `vault`. `1`: the path is used exactly as given. `2`: write a KV v2 secret (`data/` is inserted into the path and the fields are wrapped in `data`) |
 
 Vault policies compare `allowed_parameters` values as strings only. A map
 such as `permissions: [contents: 'read']` is sent as a JSON object and never
@@ -173,9 +175,9 @@ matches a policy value such as `"contents=read"`, so the request is denied. Send
 values that a policy restricts as strings; the GitHub secrets engine reads
 `'contents=read'` (comma-separated for more) the same way as the map.
 
-The default engine version differs from `vault` on purpose: with engine version
-2, a secrets engine endpoint such as `github/token` would become
-`github/data/token`.
+All steps default to the global engine version. If it is 2, pass
+`engineVersion: '1'` for secrets engine paths: with engine version 2, an
+endpoint such as `github/token` would become `github/data/token`.
 
 Only the path, the credentials ID and the Vault URL are logged, never the data
 or the response. The returned value is not masked: do not print it, and pass it
