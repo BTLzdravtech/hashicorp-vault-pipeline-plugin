@@ -116,11 +116,11 @@ vaultFile path: 'gcp/static-account/deploy/key', key: 'private_key_data',
 
 // AWS: several fields of one read, rendered into a file
 vaultFile path: 'aws/sts/deploy', file: 'aws-credentials', template: '''
-[default]
-aws_access_key_id = {{access_key}}
-aws_secret_access_key = {{secret_key}}
-aws_session_token = {{session_token|security_token}}
-'''
+    [default]
+    aws_access_key_id = {{access_key}}
+    aws_secret_access_key = {{secret_key}}
+    aws_session_token = {{?session_token|security_token}}
+    '''
 ```
 
 | Parameter | Required | Meaning |
@@ -140,6 +140,12 @@ the step, naming the field but never a value, unless it is optional
 (`{{?name}}`, also `{{?a|b}}`): then the whole line it is on is left out, for
 example `aws_session_token = {{?session_token|security_token}}` for an IAM user,
 which has no session token. Templates are plain text substitution, not Groovy.
+
+A template can be indented like the rest of the Jenkinsfile. Before the fields
+are filled in, the line break right after the opening `'''` and the indentation
+all lines share are removed, as Groovy's `stripIndent()` does. Lines with only
+spaces don't count and become empty. Relative indentation (as in YAML) and the
+final line break are kept.
 
 The file is written to a new temporary file with owner-only permissions, given
 its final `mode`, and moved over the target, so an existing file's permissions

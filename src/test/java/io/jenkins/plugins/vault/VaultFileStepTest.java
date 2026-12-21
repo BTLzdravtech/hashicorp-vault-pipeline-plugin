@@ -120,6 +120,21 @@ class VaultFileStepTest {
     }
 
     @Test
+    void indentedGroovyTemplateIsWrittenWithoutIndentation() throws Exception {
+        stub("/v1/aws/sts/deploy", AWS);
+
+        // A Jenkinsfile with the template indented inside node {}, as people write it.
+        Path file = runAndGetFile("template-indented", String.join("\n",
+                "    vaultFile path: 'aws/sts/deploy', file: 'creds', template: '''",
+                "        [vault]",
+                "        aws_access_key_id = {{access_key}}",
+                "        aws_session_token = {{?session_token|security_token}}",
+                "        '''"), "creds");
+
+        assertEquals("[vault]\naws_access_key_id = AKIA-SECRET\naws_session_token = tok-SECRET\n", read(file));
+    }
+
+    @Test
     void writesWholeReadAsJsonWithoutKeyOrTemplate() throws Exception {
         stub("/v1/aws/sts/deploy", AWS);
 
